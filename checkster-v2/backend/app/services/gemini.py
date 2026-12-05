@@ -15,6 +15,7 @@ import json
 import logging
 import os
 import random
+import re
 from pathlib import Path
 from typing import Any, TypeVar
 
@@ -32,10 +33,31 @@ from app.schemas import (
     RefinedDiagnosis,
 )
 
-load_dotenv(Path(__file__).resolve().parents[2] / ".env", override=True)
-load_dotenv(override=True)
+load_dotenv(Path(__file__).resolve().parents[2] / ".env")
+load_dotenv()
 logger = logging.getLogger("checkster.gemini")
 T = TypeVar("T", bound=BaseModel)
+_KEY_NAMES = ("GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENAI_API_KEY")
+
+
+def _clean_api_key(raw: str) -> str:
+    val = (raw or "").strip().strip("'\"")
+    val = re.sub(r"^(GEMINI_API_KEY|GOOGLE_API_KEY|GOOGLE_GENAI_API_KEY)\s*=\s*", "", val, flags=re.IGNORECASE)
+    return val.strip().strip("'\"")
+
+
+def _read_api_key_from_env() -> str:
+    for name in _KEY_NAMES:
+        val = _clean_api_key(os.getenv(name, ""))
+        if val:
+            return val
+    # Catch accidental whitespace around key names in cloud dashboards (e.g. "GEMINI_API_KEY ")
+    for k, v in os.environ.items():
+        if k.strip().upper() in _KEY_NAMES:
+            val = _clean_api_key(v)
+            if val:
+                return val
+    return ""
 
 
 def _normalise_model(name: str) -> str:
@@ -107,13 +129,14 @@ class GeminiService:
         self._env_path = Path(__file__).resolve().parents[2] / ".env"
         self._env_mtime: float = 0.0
         self.api_key: str = ""
-        self.model: str = "gemini-3.8-flash"
+        self.model: str = "gemini-3.5-flash-lite"
         self.fallback_models: list[str] = []
         self.fallback_model: str = ""
         self.last_used_model: str = self.model
-        self.timeout_s = float(os.getenv("GEMINI_TIMEOUT", "35"))
+        self.timeout_s = float(os.getenv("GEMINI_TIMEOUT", "25"))
         self.max_retries = max(1, int(os.getenv("GEMINI_MAX_RETRIES", "2")))
         self._client: genai.Client | None = None
+        self._slow_or_missing_models: set[str] = set()
         self._refresh_env_if_changed(force=True)
 
     def _refresh_env_if_changed(self, force: bool = False) -> None:
@@ -121,26 +144,25 @@ class GeminiService:
             mtime = self._env_path.stat().st_mtime
         except OSError:
             mtime = 0.0
-        if not force and mtime == self._env_mtime:
-            return
-        if mtime:
+        if mtime and (force or mtime != self._env_mtime):
             load_dotenv(self._env_path, override=True)
-        new_key = os.getenv("GEMINI_API_KEY", "").strip()
-        self.model = _normalise_model(os.getenv("GEMINI_MODEL", "gemini-3.8-flash"))
+            self._env_mtime = mtime
+        new_key = _read_api_key_from_env()
+        self.model = _normalise_model(os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"))
         raw_fallbacks = os.getenv(
             "GEMINI_FALLBACK_MODEL",
-            "gemini-3.5-flash-lite,gemini-3.5-flash,gemini-3.7-flash,gemini-3.1-flash-lite",
+            "gemini-3.5-flash,gemini-2.5-flash,gemini-3.1-flash-lite",
         )
         self.fallback_models = [
             _normalise_model(m) for m in raw_fallbacks.split(",") if _normalise_model(m)
         ]
         self.fallback_model = self.fallback_models[0] if self.fallback_models else ""
-        self.timeout_s = float(os.getenv("GEMINI_TIMEOUT", "35"))
+        self.timeout_s = float(os.getenv("GEMINI_TIMEOUT", "25"))
         self.max_retries = max(1, int(os.getenv("GEMINI_MAX_RETRIES", "2")))
         if new_key != self.api_key:
             self.api_key = new_key
             self._client = None
-        self._env_mtime = mtime
+            self._slow_or_missing_models.clear()
 
     # ------------------------------------------------------------------
     @property
@@ -201,6 +223,8 @@ class GeminiService:
         for m in [self.model, *self.fallback_models]:
             if m and m not in models:
                 models.append(m)
+        # Put known timed-out/unavailable models at the back so fast verified models run first
+        models.sort(key=lambda m: 1 if m in self._slow_or_missing_models else 0)
 
         last_exc: Exception | None = None
         dead_models: set[str] = set()
@@ -211,6 +235,7 @@ class GeminiService:
                 try:
                     text = await self._call(model, contents, config)
                     self.last_used_model = model
+                    self._slow_or_missing_models.discard(model)
                     logger.info("gemini ok model=%s attempt=%d", model, attempt)
                     return text
                 except AIError:
@@ -222,15 +247,16 @@ class GeminiService:
                         "gemini error model=%s attempt=%d code=%s type=%s",
                         model, attempt, code, type(exc).__name__,
                     )
-                    if code == 404:
+                    if code in (400, 404):
                         dead_models.add(model)
+                        self._slow_or_missing_models.add(model)
                         continue
                     if code in (401, 403):
-                        raise AIError(f"AI key rejected ({code}). Check GEMINI_API_KEY in backend/.env.") from exc
-                    if code == 400:
+                        raise AIError(f"AI key rejected ({code}). Check GEMINI_API_KEY in Render / backend/.env.") from exc
+                    if code == 504 or isinstance(exc, (asyncio.TimeoutError, TimeoutError)):
                         dead_models.add(model)
+                        self._slow_or_missing_models.add(model)
                         continue
-                    # For 429 / 503 / 504 / timeouts, immediately try the next model in the chain first!
                     continue
             if attempt < self.max_retries and len(dead_models) < len(models):
                 await asyncio.sleep(min(6, 1.5 * attempt) + random.random())

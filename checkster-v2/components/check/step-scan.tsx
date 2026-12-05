@@ -58,14 +58,14 @@ export function StepScan({
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-xl font-black text-ink ur-tight">
             {loading
-              ? t({ en: "Gemini Vision is inspecting your photo…", ur: "جیمنائی وژن آپ کی تصویر کا معائنہ کر رہا ہے…" })
+              ? t({ en: "Multi AI agents are inspecting your photo…", ur: "ملٹی اے آئی ایجنٹس آپ کی تصویر کا معائنہ کر رہے ہیں…" })
               : error
                 ? t({ en: "Inspection could not complete", ur: "معائنہ مکمل نہیں ہو سکا" })
                 : t({ en: "What the AI observed in your photo", ur: "اے آئی نے آپ کی تصویر میں کیا دیکھا" })}
           </h2>
           {inspection && (
             <span className="rounded-full bg-leaf-soft text-[#0f6b43] text-[11px] font-extrabold px-2.5 py-0.5">
-              {t({ en: "Live Gemini AI", ur: "لائیو جیمنائی اے آئی" })}
+              {t({ en: "Multi AI Agents", ur: "ملٹی اے آئی ایجنٹس" })}
             </span>
           )}
         </div>
@@ -83,8 +83,8 @@ export function StepScan({
             </div>
             <p className="text-xs text-ink-soft font-semibold">
               {t({
-                en: "Your photo is sent directly from the Checkster backend to Google Gemini and validated with Pydantic.",
-                ur: "آپ کی تصویر محفوظ طریقے سے بیک اینڈ سے گوگل جیمنائی کو بھیجی جا رہی ہے۔",
+                en: "Your photo is sent directly to Checkster's multi-agent AI pipeline and validated with Pydantic.",
+                ur: "آپ کی تصویر محفوظ طریقے سے چیکسٹر ملٹی ایجنٹ اے آئی سسٹم کو بھیجی جا رہی ہے۔",
               })}
             </p>
           </div>

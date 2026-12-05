@@ -32,8 +32,8 @@ const GUIDE: Tx[] = [
     ur: "مسئلے کی تصویر لگائیں اور اردو، رومن اردو یا انگریزی میں تفصیل بتائیں۔",
   },
   {
-    en: "Gemini Vision is analysing visible evidence, severity, and possible causes in your photograph…",
-    ur: "جیمنائی وژن آپ کی تصویر میں نظر آنے والے شواہد کا تجزیہ کر رہا ہے…",
+    en: "Multi AI agents are inspecting your photo…",
+    ur: "ملٹی اے آئی ایجنٹس آپ کی تصویر کا معائنہ کر رہے ہیں…",
   },
   {
     en: "Answer the follow-up questions so our specialist coordinator can produce a grounded diagnosis.",
@@ -361,7 +361,7 @@ export function CheckFlow() {
         ) : (
           <Hint>
             {scanLoading
-              ? t({ en: "Wait for Gemini Vision to finish inspecting…", ur: "براہ کرم جیمنائی معائنہ مکمل ہونے کا انتظار کریں…" })
+              ? t({ en: "Wait for multi AI agents to finish inspecting…", ur: "براہ کرم اے آئی ایجنٹس کا معائنہ مکمل ہونے کا انتظار کریں…" })
               : t({ en: "Retry or go back", ur: "دوبارہ کوشش کریں" })}
           </Hint>
         )}
