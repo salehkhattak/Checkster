@@ -1,5 +1,13 @@
 "use client";
 
+import { useMemo, useState } from "react";
+import { useLang } from "@/lib/i18n";
+import dynamic from "next/dynamic";
+import { areaCentre, slotToLatLng, isValidLatLng, type LatLng } from "@/lib/geo";
+import type { LivePin } from "./live-map";
+
+const LiveMap = dynamic(() => import("./live-map").then((m) => m.LiveMap), { ssr: false });
+
 // A drawn neighbourhood map showing your home and nearby kaarigars.
 // Supports interactive pin selection, price/distance tags, and route preview.
 
@@ -12,6 +20,9 @@ export interface MapPin {
   name?: string;
   sublabel?: string;
   priceLabel?: string;
+  /** Real coordinates, if we have them. Without these the pin is placed near the area centre and marked approximate. */
+  lat?: number;
+  lng?: number;
 }
 
 export const HOME = { x: 200, y: 136 };
@@ -31,21 +42,69 @@ export function slotForIndex(idx: number): { x: number; y: number } {
   return PIN_SLOTS[idx % PIN_SLOTS.length];
 }
 
-export function NeighbourhoodMap({
-  pins,
-  routeTo,
-  homeLabel,
-  areaLabel,
-  selectedPinId,
-  onSelectPin,
-}: {
+export interface MapProps {
   pins: MapPin[];
   routeTo?: MapPin | null;
   homeLabel: string;
   areaLabel: string;
   selectedPinId?: string | null;
   onSelectPin?: (pin: MapPin) => void;
-}) {
+  /** City id/name and neighbourhood, used to centre the real map. */
+  city?: string;
+  area?: string;
+  /** The person's real GPS position, if they shared it. */
+  home?: LatLng | null;
+}
+
+// Real OpenStreetMap map. Falls back to the drawn map if it cannot load.
+export function NeighbourhoodMap(props: MapProps) {
+  const { t } = useLang();
+  const [failed, setFailed] = useState(false);
+  const { pins, routeTo, selectedPinId, onSelectPin, homeLabel, areaLabel, city, area, home } = props;
+
+  const centre = useMemo(() => home || areaCentre(city, area), [home, city, area]);
+  const live = useMemo<LivePin[]>(
+    () =>
+      pins.map((p) => {
+        const real = isValidLatLng(p.lat, p.lng);
+        const ll = real ? { lat: p.lat as number, lng: p.lng as number } : slotToLatLng(p.x, p.y, centre);
+        return { id: p.id, lat: ll.lat, lng: ll.lng, label: p.label, color: p.color, name: p.name, sublabel: p.sublabel, priceLabel: p.priceLabel, approximate: !real };
+      }),
+    [pins, centre],
+  );
+
+  if (failed) return <DrawnMap {...props} />;
+  return (
+    <div>
+      <LiveMap
+        home={centre}
+        homeLabel={homeLabel}
+        homeIsReal={!!home}
+        pins={live}
+        selectedPinId={selectedPinId}
+        routeToId={routeTo?.id}
+        onSelectPin={onSelectPin ? (id) => { const p = pins.find((x) => x.id === id); if (p) onSelectPin(p); } : undefined}
+        areaLabel={areaLabel}
+        onError={() => setFailed(true)}
+      />
+      <p className="mt-1 text-[11px] font-bold text-ink-soft">
+        {home
+          ? t({ en: "Your position comes from your device and stays on it. ", ur: "آپ کی لوکیشن آپ کے فون سے آتی ہے اور وہیں رہتی ہے۔ " })
+          : t({ en: "Showing the area centre. ", ur: "علاقے کا مرکز دکھایا جا رہا ہے۔ " })}
+        {t({ en: "Dashed pins are approximate; exact spots are shared only after you accept an offer.", ur: "ٹوٹی لکیر والے پن اندازاً ہیں؛ درست جگہ صرف پیشکش قبول کرنے کے بعد بتائی جاتی ہے۔" })}
+      </p>
+    </div>
+  );
+}
+
+function DrawnMap({
+  pins,
+  routeTo,
+  homeLabel,
+  areaLabel,
+  selectedPinId,
+  onSelectPin,
+}: MapProps) {
   const activeRoute = routeTo || (selectedPinId ? pins.find((p) => p.id === selectedPinId) || null : null);
 
   return (

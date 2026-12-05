@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { ShareLocation } from "@/components/check/share-location";
+import type { LatLng } from "@/lib/geo";
 import type { FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -32,6 +34,7 @@ export default function KarigarRegisterPage() {
   const [rate, setRate] = useState(2000);
   const [description, setDescription] = useState("");
   const [error, setError] = useState("");
+  const [loc, setLoc] = useState<LatLng | null>(null);
   const [busy, setBusy] = useState(false);
 
   const toggle = (id: Trade) => setTrades((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]));
@@ -63,6 +66,8 @@ export default function KarigarRegisterPage() {
           neighbourhood,
           working_areas: neighbourhood ? [neighbourhood] : [],
           is_available: true,
+          latitude: loc?.lat,
+          longitude: loc?.lng,
         });
       } catch {
         /* account exists; the karigar portal lets them finish the profile */
@@ -171,6 +176,8 @@ export default function KarigarRegisterPage() {
               <label className="block text-sm font-extrabold text-ink" htmlFor="k-desc">{t({ en: "About your work", ur: "اپنے کام کے بارے میں" })}</label>
               <textarea id="k-desc" rows={2} value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t({ en: "e.g. Pipe leak detection, bathroom seepage, pressure testing", ur: "مثلاً پائپ لیک، باتھ روم کی سیلن، پریشر ٹیسٹ" })} className="mt-1 w-full rounded-2xl border-2 border-line focus:border-ink outline-none p-3 font-bold bg-cream/40" />
             </div>
+
+            <ShareLocation onChange={setLoc} />
 
             <button type="submit" disabled={busy} className="w-full h-14 rounded-2xl bg-sky hover:bg-sky-dark disabled:opacity-50 text-white text-lg font-black inline-flex items-center justify-center gap-2 shadow-[0_4px_0_0_var(--ink)]">
               <HardHat className="h-5 w-5" />

@@ -915,7 +915,16 @@ async def list_quotations(user: dict[str, Any] = Depends(get_current_user)):
 # ---------------------------------------------------------------------------
 # Contractor Discovery (Checkster DB + Official Google Maps Platform)
 # ---------------------------------------------------------------------------
-def _format_contractor(row: dict[str, Any], ratings_map: dict[str, tuple[float, int]] | None = None) -> dict[str, Any]:
+def _coarse(v: Any) -> Any:
+    """Round a coordinate to 2 decimals (~1 km) so public lists never show an exact spot."""
+    return round(float(v), 2) if isinstance(v, (int, float)) else v
+
+
+def _format_contractor(
+    row: dict[str, Any],
+    ratings_map: dict[str, tuple[float, int]] | None = None,
+    coarse_location: bool = False,
+) -> dict[str, Any]:
     cid = row["id"]
     avg_rating, review_count = (ratings_map or {}).get(cid, (0.0, 0))
     ver_status = row.get("verification_status", "pending")
@@ -939,8 +948,8 @@ def _format_contractor(row: dict[str, Any], ratings_map: dict[str, tuple[float, 
         "neighbourhood": row.get("neighbourhood", ""),
         "working_areas": parse_json_field(row.get("working_areas"), []),
         "address": row.get("address", ""),
-        "latitude": row.get("latitude"),
-        "longitude": row.get("longitude"),
+        "latitude": _coarse(row.get("latitude")) if coarse_location else row.get("latitude"),
+        "longitude": _coarse(row.get("longitude")) if coarse_location else row.get("longitude"),
         "is_available": bool(row.get("is_available", 1)),
         "registration_status": row.get("registration_status", "checkster_registered"),
         "verification_status": ver_status,
@@ -985,7 +994,7 @@ async def discover_contractors(
     for r in raw_contractors:
         if not r:
             continue
-        formatted = _format_contractor(r, ratings_map)
+        formatted = _format_contractor(r, ratings_map, coarse_location=True)
         cats = [c.lower() for c in formatted["service_categories"]]
         if not cat_lower or cat_lower in cats or "general" in cats:
             checkster_list.append(formatted)
@@ -1027,7 +1036,7 @@ async def register_contractor_profile(
                     business_name = ?, owner_name = ?, phone = ?, email = ?,
                     service_categories = ?, experience_years = ?, daily_rate = ?,
                     description = ?, city = ?, neighbourhood = ?, working_areas = ?,
-                    address = ?, latitude = ?, longitude = ?, is_available = ?
+                    address = ?, latitude = COALESCE(?, latitude), longitude = COALESCE(?, longitude), is_available = ?
                 WHERE id = ?
                 """,
                 (

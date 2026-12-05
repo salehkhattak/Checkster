@@ -108,6 +108,8 @@ export default function JobsPage() {
         id: c.id,
         x: slot.x,
         y: slot.y,
+        lat: c.latitude ?? undefined,
+        lng: c.longitude ?? undefined,
         label: c.business_name.slice(0, 2).toUpperCase(),
         color: c.listing_status === "checkster_verified" ? "var(--leaf)" : "var(--sky)",
         name: c.business_name,
@@ -121,6 +123,8 @@ export default function JobsPage() {
         id: g.id,
         x: slot.x,
         y: slot.y,
+        lat: g.latitude ?? undefined,
+        lng: g.longitude ?? undefined,
         label: g.business_name.slice(0, 2).toUpperCase(),
         color: "var(--amber)",
         name: g.business_name,
@@ -232,6 +236,9 @@ export default function JobsPage() {
             onSelectPin={(p) => setSelectedPinId((prev) => (prev === p.id ? null : p.id))}
             homeLabel={t({ en: "You", ur: "آپ" })}
             areaLabel={areaLabel}
+            city={city}
+            area={neighbourhood}
+            home={coords}
           />
 
           {selectedPin && (

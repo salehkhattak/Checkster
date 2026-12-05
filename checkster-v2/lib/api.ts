@@ -289,6 +289,9 @@ export interface JobContractorCard {
   review_count: number;
   phone?: string;
   email?: string;
+  /** Rounded to ~1 km until the offer is accepted. */
+  latitude?: number | null;
+  longitude?: number | null;
 }
 export interface JobOffer {
   id: string;
@@ -542,6 +545,8 @@ export const api = {
     working_areas?: string[];
     address?: string;
     is_available?: boolean;
+    latitude?: number;
+    longitude?: number;
   }) => request<{ contractor: ContractorListing }>("/api/contractors", json(data)),
 
   getMyContractor: () =>

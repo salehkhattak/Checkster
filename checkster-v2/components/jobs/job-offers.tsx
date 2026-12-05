@@ -91,6 +91,8 @@ export function JobOffersPanel({
       id: o.id,
       x: slot.x,
       y: slot.y,
+      lat: o.contractor.latitude ?? undefined,
+      lng: o.contractor.longitude ?? undefined,
       label: o.contractor.business_name.slice(0, 2).toUpperCase(),
       color: isDirect ? "var(--leaf)" : "var(--amber)",
       name: o.contractor.business_name,
@@ -207,6 +209,8 @@ export function JobOffersPanel({
         onSelectPin={(p) => setSelectedPinId((prev) => (prev === p.id ? null : p.id))}
         homeLabel={t({ en: "You", ur: "آپ" })}
         areaLabel={areaLabel}
+        city={job.city}
+        area={job.neighbourhood}
       />
 
       {error && <p className="rounded-xl bg-danger-soft text-danger p-3 text-sm font-bold">{error}</p>}

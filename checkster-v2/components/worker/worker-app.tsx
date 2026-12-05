@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import Link from "next/link";
+import { ShareLocation } from "@/components/check/share-location";
 import {
   ArrowRight,
   BadgeCheck,
@@ -61,6 +62,8 @@ interface Profile {
   rate: number;
   description: string;
   photos: string[];
+  lat?: number;
+  lng?: number;
 }
 
 export function WorkerApp() {
@@ -154,6 +157,8 @@ export function WorkerApp() {
           neighbourhood: p.neighbourhood,
           working_areas: p.areas,
           is_available: true,
+          latitude: p.lat,
+          longitude: p.lng,
         });
         setSavedContractor(res.contractor);
         await loadExistingProfile();
@@ -405,6 +410,9 @@ function DetailsStep({ p, set, nudge }: { p: Profile; set: (x: Partial<Profile>)
             </Chip>
           ))}
         </div>
+        <div className="mt-5">
+          <ShareLocation onChange={(l) => set({ lat: l?.lat, lng: l?.lng })} />
+        </div>
         <p className="font-black text-ink text-lg mt-6">{t({ en: "Years of experience", ur: "تجربہ (سال)" })}</p>
         <Stepper value={p.years} onChange={(n) => set({ years: Math.max(0, Math.min(50, n)) })} step={1} display={`${p.years}`} />
       </Card>
@@ -596,6 +604,8 @@ function Dashboard({
         neighbourhood: contractor.neighbourhood,
         working_areas: contractor.working_areas,
         is_available: next,
+        latitude: contractor.latitude ?? undefined,
+        longitude: contractor.longitude ?? undefined,
       });
     } catch {
       setOnline(!next);

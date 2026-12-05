@@ -123,6 +123,8 @@ export function StepBooked({
             routeTo={{ id: worker.id, x: worker.pin.x, y: worker.pin.y, label: worker.initials, color: TONE_COLOR[worker.tone] || "var(--leaf)" }}
             homeLabel={t({ en: "You", ur: "آپ" })}
             areaLabel={neighbourhood || t(AREAS[0].label)}
+            city={city}
+            area={neighbourhood}
           />
         </div>
       )}

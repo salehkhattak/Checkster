@@ -111,6 +111,11 @@ def _contractor_card(cur, c: dict[str, Any], reveal_contact: bool = False) -> di
         "rating": rating,
         "review_count": n,
     }
+    lat, lng = c.get("latitude"), c.get("longitude")
+    if isinstance(lat, (int, float)) and isinstance(lng, (int, float)):
+        # ~1 km until the offer is accepted; exact only after reveal_contact.
+        card["latitude"] = lat if reveal_contact else round(float(lat), 2)
+        card["longitude"] = lng if reveal_contact else round(float(lng), 2)
     if reveal_contact:
         card["phone"] = c.get("phone", "")
         card["email"] = c.get("email", "")
