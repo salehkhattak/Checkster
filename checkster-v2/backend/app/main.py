@@ -29,10 +29,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-load_dotenv(Path(__file__).resolve().parents[1] / ".env", override=True)
-load_dotenv(override=True)
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+load_dotenv()
 
-from app.database import db_cursor, init_db, new_id, now_iso, parse_json_field, row_to_dict  # noqa: E402
+from app.database import db_cursor, init_db, is_postgres_configured, new_id, now_iso, parse_json_field, row_to_dict  # noqa: E402
 from app.services import maps, pricing  # noqa: E402
 from app.services.audit import audit_quote, compute_line_total, findings_to_dict  # noqa: E402
 from app.services.auth import (  # noqa: E402
@@ -59,12 +59,12 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 logger = logging.getLogger("checkster.api")
 
 CORS_ORIGINS = [
-    o.strip()
+    o.strip().strip("'\"").rstrip("/")
     for o in os.getenv(
         "CORS_ORIGINS",
         "http://localhost:3000,http://localhost:3001,https://hackathon-giki-2.vercel.app",
     ).split(",")
-    if o.strip()
+    if o.strip().strip("'\"").rstrip("/")
 ]
 RATE_LIMIT = int(os.getenv("RATE_LIMIT_PER_MINUTE", "30"))
 MAX_IMAGES = 4
@@ -97,7 +97,7 @@ app.add_middleware(
     allow_origins=CORS_ORIGINS,
     allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$|^https://.*\.vercel\.app$",
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
 
@@ -323,6 +323,7 @@ async def health():
         "status": "ok",
         **gemini_service.health(),
         "maps_configured": bool(maps.GOOGLE_MAPS_API_KEY),
+        "database_backend": "postgresql" if is_postgres_configured() else "sqlite",
     }
 
 

@@ -128,3 +128,22 @@ def test_sanitize_rejects_non_image():
 def test_model_name_shorthand():
     assert _normalise_model("3.8-flash") == "gemini-3.8-flash"
     assert _normalise_model("models/gemini-2.5-flash") == "gemini-2.5-flash"
+
+
+def test_postgres_url_and_placeholder_translation(monkeypatch):
+    from app import database
+
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("SUPABASE_DB_URL", raising=False)
+    assert database.get_database_url() == ""
+    assert not database.is_postgres_configured()
+
+    monkeypatch.setenv("DATABASE_URL", "postgres://postgres.ref:pw@aws-0-ap-south-1.pooler.supabase.com:6543/postgres")
+    assert (
+        database.get_database_url()
+        == "postgresql://postgres.ref:pw@aws-0-ap-south-1.pooler.supabase.com:6543/postgres?sslmode=require"
+    )
+    assert database.is_postgres_configured()
+
+    sql = "SELECT * FROM users WHERE note = 'ok?' AND name LIKE '%ali%' AND id = ?"
+    assert database._qmark_to_percent(sql) == "SELECT * FROM users WHERE note = 'ok?' AND name LIKE '%%ali%%' AND id = %s"

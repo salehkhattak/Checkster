@@ -622,12 +622,12 @@ Run frontend static type verification:
 ## 13. Deployment Guide
 
 1. **Database (Supabase PostgreSQL):**
-   - Create a project on Supabase and run [`supabase/migrations/001_checkster_schema.sql`](supabase/migrations/001_checkster_schema.sql) in the SQL Editor to provision all 11 tables and Row-Level Security policies.
+   - Create a project on Supabase and run [`supabase/migrations/003_fastapi_backend_schema.sql`](supabase/migrations/003_fastapi_backend_schema.sql) in the SQL Editor (or let the backend auto-initialize the `checkster` schema on startup when `DATABASE_URL` is set).
 2. **Backend (Render / Railway / Google Cloud Run):**
-   - Set Root Directory to `backend`.
+   - Set Root Directory to `checkster-v2/backend` (repo-root `requirements.txt` and `app/` shims are also included so Root Directory `/` works as well).
    - Build Command: `pip install -r requirements.txt`
    - Start Command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
-   - Add environment variables: `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.8-flash`, `GEMINI_FALLBACK_MODEL=gemini-3.7-flash`, `CHECKSTER_AUTH_SECRET`, `CORS_ORIGINS=https://your-frontend.vercel.app`, and optional `GOOGLE_MAPS_API_KEY`.
+   - Add environment variables: `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.8-flash`, `GEMINI_FALLBACK_MODEL=gemini-3.7-flash`, `CHECKSTER_AUTH_SECRET`, `CORS_ORIGINS=https://hackathon-giki-2.vercel.app`, optional `DATABASE_URL` (Supabase Transaction/Session Pooler IPv4 URI), and optional `GOOGLE_MAPS_API_KEY`.
 3. **Frontend (Vercel):**
    - Import the repository into Vercel (Root Directory: `checkster-v2`).
    - Set `NEXT_PUBLIC_API_URL` to your deployed FastAPI backend URL and deploy.

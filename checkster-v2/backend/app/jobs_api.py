@@ -294,7 +294,11 @@ async def decline_job(job_id: str, user: dict[str, Any] = Depends(get_current_us
             "DELETE FROM job_offers WHERE job_id = ? AND contractor_id = ? AND status = 'pending'", (job_id, c["id"])
         )
         cur.execute(
-            "INSERT OR REPLACE INTO job_declines (job_id, contractor_id, created_at) VALUES (?, ?, ?)",
+            """
+            INSERT INTO job_declines (job_id, contractor_id, created_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT (job_id, contractor_id) DO UPDATE SET created_at = EXCLUDED.created_at
+            """,
             (job_id, c["id"], now_iso()),
         )
     return {"status": "declined"}

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 import time
 import uuid
@@ -28,6 +29,90 @@ from typing import Any, Iterator
 DATA_DIR = Path(os.getenv("CHECKSTER_DATA_DIR", Path(__file__).resolve().parents[1] / "data"))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 DB_PATH = Path(os.getenv("CHECKSTER_DB_PATH", DATA_DIR / "checkster.db"))
+_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def get_database_url() -> str:
+    """Return normalized PostgreSQL DSN if DATABASE_URL or SUPABASE_DB_URL is configured, else ''."""
+    raw = (os.getenv("DATABASE_URL") or os.getenv("SUPABASE_DB_URL") or "").strip()
+    if not raw:
+        return ""
+    if raw.startswith("postgres://"):
+        raw = "postgresql://" + raw[len("postgres://") :]
+    if not raw.startswith(("postgresql://", "postgresql+")):
+        return ""
+    if ("supabase.co" in raw or "supabase.com" in raw) and "sslmode=" not in raw:
+        sep = "&" if "?" in raw else "?"
+        raw = f"{raw}{sep}sslmode=require"
+    return raw
+
+
+def get_postgres_schema() -> str:
+    schema = (os.getenv("DATABASE_SCHEMA") or "checkster").strip() or "checkster"
+    if not _IDENT_RE.match(schema):
+        raise ValueError(f"Invalid DATABASE_SCHEMA identifier: {schema!r}")
+    return schema
+
+
+def is_postgres_configured() -> bool:
+    return bool(get_database_url())
+
+
+def _qmark_to_percent(sql: str) -> str:
+    """Translate SQLite `?` placeholders to psycopg `%s` while preserving quoted literals and `%`."""
+    escaped = sql.replace("%", "%%")
+    out: list[str] = []
+    in_single = False
+    in_double = False
+    i = 0
+    n = len(escaped)
+    while i < n:
+        ch = escaped[i]
+        if ch == "'" and not in_double:
+            out.append(ch)
+            if in_single and i + 1 < n and escaped[i + 1] == "'":
+                out.append("'")
+                i += 2
+                continue
+            in_single = not in_single
+        elif ch == '"' and not in_single:
+            in_double = not in_double
+            out.append(ch)
+        elif ch == "?" and not in_single and not in_double:
+            out.append("%s")
+        else:
+            out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+class _PostgresCursorAdapter:
+    """Wraps a psycopg dict_row cursor with sqlite3-compatible `?` parameter placeholders."""
+
+    def __init__(self, cur: Any) -> None:
+        self._cur = cur
+
+    def execute(self, sql: str, params: Any = None) -> "_PostgresCursorAdapter":
+        if params is None:
+            self._cur.execute(sql)
+        else:
+            self._cur.execute(_qmark_to_percent(sql), params)
+        return self
+
+    def fetchone(self) -> dict[str, Any] | None:
+        return self._cur.fetchone()
+
+    def fetchall(self) -> list[dict[str, Any]]:
+        return self._cur.fetchall()
+
+    def executescript(self, script: str) -> None:
+        cleaned = "\n".join(
+            line for line in script.splitlines() if not line.strip().upper().startswith("PRAGMA ")
+        )
+        for stmt in cleaned.split(";"):
+            s = stmt.strip()
+            if s:
+                self._cur.execute(s)
 
 
 def new_id(prefix: str = "") -> str:
@@ -287,7 +372,27 @@ def get_connection() -> sqlite3.Connection:
 
 
 @contextmanager
-def db_cursor(commit: bool = True) -> Iterator[sqlite3.Cursor]:
+def db_cursor(commit: bool = True) -> Iterator[Any]:
+    dsn = get_database_url()
+    if dsn:
+        import psycopg  # noqa: PLC0415
+        from psycopg.rows import dict_row  # noqa: PLC0415
+
+        schema = get_postgres_schema()
+        conn = psycopg.connect(dsn, row_factory=dict_row, prepare_threshold=None, connect_timeout=15)
+        try:
+            with conn.cursor() as raw_cur:
+                raw_cur.execute(f'SET search_path TO "{schema}", public')
+                yield _PostgresCursorAdapter(raw_cur)
+            if commit:
+                conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+        return
+
     conn = get_connection()
     try:
         cur = conn.cursor()
@@ -301,7 +406,7 @@ def db_cursor(commit: bool = True) -> Iterator[sqlite3.Cursor]:
         conn.close()
 
 
-def row_to_dict(row: sqlite3.Row | None) -> dict[str, Any] | None:
+def row_to_dict(row: Any) -> dict[str, Any] | None:
     if row is None:
         return None
     return dict(row)
@@ -319,6 +424,15 @@ def parse_json_field(val: Any, default: Any) -> Any:
 
 
 def init_db() -> None:
+    if is_postgres_configured():
+        schema = get_postgres_schema()
+        with db_cursor(commit=True) as cur:
+            cur.execute(f'CREATE SCHEMA IF NOT EXISTS "{schema}"')
+            cur.execute(f'SET search_path TO "{schema}", public')
+            cur.executescript(SCHEMA_SQL)
+        _seed_price_references()
+        return
+
     with db_cursor(commit=True) as cur:
         cur.executescript(SCHEMA_SQL)
     _seed_price_references()
@@ -331,10 +445,22 @@ def _seed_price_references() -> None:
         for ref in PRICE_REFERENCES:
             cur.execute(
                 """
-                INSERT OR REPLACE INTO price_references (
+                INSERT INTO price_references (
                     id, category, item_name, unit, location, rate, rate_high,
                     source_name, source_url, effective_date, last_verified_at, source_type
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (id) DO UPDATE SET
+                    category = EXCLUDED.category,
+                    item_name = EXCLUDED.item_name,
+                    unit = EXCLUDED.unit,
+                    location = EXCLUDED.location,
+                    rate = EXCLUDED.rate,
+                    rate_high = EXCLUDED.rate_high,
+                    source_name = EXCLUDED.source_name,
+                    source_url = EXCLUDED.source_url,
+                    effective_date = EXCLUDED.effective_date,
+                    last_verified_at = EXCLUDED.last_verified_at,
+                    source_type = EXCLUDED.source_type
                 """,
                 (
                     ref.id,
